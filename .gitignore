@@ -1,0 +1,19 @@
+# Generated index (rebuild with the "Build index" button)
+index_vectors.npy
+index_meta.json
+
+# Your private documents
+documents/
+
+# Python
+__pycache__/
+*.pyc
+
+# temp / test
+_test_*.py
+*.tmp
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store
