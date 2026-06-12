@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Second Brain</title>
+<style>
+  :root{--bg:#0a0e17;--card:#121826;--card2:#1a2335;--ink:#e9eef7;--muted:#8696b0;
+        --accent:#7c93ff;--accent2:#22d3ee;--ok:#34d399;--bad:#fb7185;--line:#222c41}
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:'Segoe UI',system-ui,Arial,sans-serif;color:var(--ink);min-height:100vh;
+       background:radial-gradient(900px 480px at 85% -8%,rgba(124,147,255,.16),transparent),var(--bg)}
+  .wrap{max-width:880px;margin:0 auto;padding:30px 20px 70px}
+  header{text-align:center;margin-bottom:22px}
+  header h1{font-size:2rem;letter-spacing:-.5px}
+  header h1 span{background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+  header p{color:var(--muted);margin-top:6px}
+
+  .statusbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:var(--card);
+             border:1px solid var(--line);border-radius:13px;padding:12px 16px;margin-bottom:18px;font-size:.88rem}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--bad);flex:none}
+  .dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+  .statusbar .grow{flex:1}
+  .statusbar b{color:var(--ink)}
+  .statusbar .muted{color:var(--muted)}
+
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:15px;padding:18px;margin-bottom:18px}
+  .buildrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .buildrow label{color:var(--muted);font-size:.85rem}
+  input,button{font:inherit}
+  input[type=text],input[type=number]{background:var(--card2);border:1px solid var(--line);color:var(--ink);
+       border-radius:10px;padding:10px 12px}
+  input:focus{outline:2px solid var(--accent);border-color:transparent}
+  button{cursor:pointer;border:none;border-radius:10px;font-weight:600;transition:.15s}
+  .btn{background:linear-gradient(90deg,var(--accent),#6d7dff);color:#0a0e17;padding:10px 18px}
+  .btn:hover{filter:brightness(1.08)}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn-ghost{background:var(--card2);color:var(--ink);border:1px solid var(--line);padding:10px 16px}
+  .btn-ghost:hover{background:#222d44}
+
+  .askbox{display:flex;gap:10px}
+  .askbox input{flex:1;font-size:1.05rem;padding:14px 16px}
+  .examples{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap}
+  .chip{background:var(--card2);border:1px solid var(--line);color:var(--muted);border-radius:20px;
+        padding:6px 13px;font-size:.82rem;cursor:pointer}
+  .chip:hover{color:var(--ink);border-color:var(--accent)}
+
+  .answer{white-space:pre-wrap;line-height:1.7;margin-top:6px}
+  .answer .cite{color:var(--accent2);font-weight:600}
+  .thinking{color:var(--muted);font-style:italic}
+
+  .sources{margin-top:18px;display:grid;gap:10px}
+  .src{background:var(--card2);border:1px solid var(--line);border-left:3px solid var(--accent);
+       border-radius:10px;padding:12px 14px}
+  .src .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px}
+  .src .file{font-weight:600;color:var(--ink);font-size:.92rem}
+  .src .score{font-size:.74rem;color:var(--accent2);background:rgba(34,211,238,.1);padding:2px 8px;border-radius:10px}
+  .src .snippet{color:var(--muted);font-size:.85rem;line-height:1.55;max-height:64px;overflow:hidden}
+  h2.section{font-size:.74rem;text-transform:uppercase;letter-spacing:.7px;color:var(--muted);margin:0 0 10px}
+  .hidden{display:none}
+  .toast{font-size:.85rem;color:var(--muted)}
+  .toast.err{color:var(--bad)}
+  footer{text-align:center;color:var(--muted);font-size:.8rem;margin-top:30px;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🧠 AI <span>Second Brain</span></h1>
+    <p>Ask your own documents anything — answered by meaning, 100% offline.</p>
+  </header>
+
+  <div class="statusbar">
+    <span class="dot" id="ollDot"></span>
+    <span id="ollText" class="muted">checking Ollama…</span>
+    <span class="grow"></span>
+    <span id="idxText" class="muted">no index yet</span>
+  </div>
+
+  <div class="panel">
+    <div class="buildrow">
+      <label>Documents folder:</label>
+      <input type="text" id="folder" value="{{ default_folder }}" style="flex:1;min-width:180px">
+      <button class="btn-ghost" id="buildBtn" onclick="buildIndex()">⚙ Build / Refresh index</button>
+    </div>
+    <div class="toast" id="buildToast" style="margin-top:10px"></div>
+  </div>
+
+  <div class="panel">
+    <div class="askbox">
+      <input type="text" id="q" placeholder="e.g. what did I decide about pricing?"
+             value="{% if demo %}{{ demo.query }}{% endif %}"
+             onkeydown="if(event.key==='Enter')ask()">
+      <button class="btn" id="askBtn" onclick="ask()">Ask</button>
+    </div>
+    <div class="examples" id="examples">
+      <span class="chip" onclick="useExample(this)">how much should I charge clients?</span>
+      <span class="chip" onclick="useExample(this)">where do I want to go on holiday?</span>
+      <span class="chip" onclick="useExample(this)">which idea is best for privacy?</span>
+    </div>
+  </div>
+
+  <div class="panel {% if not demo %}hidden{% endif %}" id="answerPanel">
+    <h2 class="section">Answer</h2>
+    <div class="answer" id="answer">{% if demo %}{{ demo.answer_html }}{% endif %}</div>
+    <div id="sourcesWrap" class="{% if not demo %}hidden{% endif %}">
+      <h2 class="section" style="margin-top:20px">Sources it used</h2>
+      <div class="sources" id="sources">
+        {% if demo %}{% for s in demo.sources %}
+        <div class="src">
+          <div class="top">
+            <span class="file">📄 {{ s.file }}</span>
+            <span class="score">{{ (s.score*100)|round|int }}% match</span>
+          </div>
+          <div class="snippet">{{ s.text[:200] }}…</div>
+        </div>
+        {% endfor %}{% endif %}
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    Embeddings: <b>{{ embed_model }}</b> · Answers: <b>{{ chat_model }}</b> ·
+    Everything runs locally on your machine — no data leaves your PC.
+  </footer>
+</div>
+
+<script>
+let busy = false;
+
+async function refreshStatus(){
+  try{
+    const s = await (await fetch('/status')).json();
+    const dot = document.getElementById('ollDot');
+    dot.classList.toggle('on', !!s.ollama);
+    document.getElementById('ollText').innerHTML = s.ollama
+      ? `Ollama connected · <span class="muted">${s.models.length} models</span>`
+      : 'Ollama not running';
+    document.getElementById('idxText').innerHTML = s.index
+      ? `<b>${s.index.files}</b> files · <b>${s.index.chunks}</b> chunks indexed`
+      : 'no index yet — build one below';
+  }catch(e){}
+}
+
+function useExample(el){ document.getElementById('q').value = el.textContent; ask(); }
+
+async function buildIndex(){
+  if(busy) return;
+  const folder = document.getElementById('folder').value.trim();
+  const toast = document.getElementById('buildToast');
+  const btn = document.getElementById('buildBtn');
+  busy = true; btn.disabled = true; toast.className='toast'; toast.textContent = '⏳ Reading & embedding documents… (first run can take a moment)';
+  try{
+    const r = await fetch('/build', {method:'POST', headers:{'Content-Type':'application/json'},
+                                     body: JSON.stringify({folder})});
+    const d = await r.json();
+    if(d.error){ toast.className='toast err'; toast.textContent = '✕ ' + d.error; }
+    else { toast.className='toast'; toast.textContent = `✓ Indexed ${d.files} files into ${d.chunks} chunks (${d.dims}-dim vectors).`; }
+  }catch(e){ toast.className='toast err'; toast.textContent = '✕ ' + e; }
+  busy = false; btn.disabled = false; refreshStatus();
+}
+
+async function ask(){
+  if(busy) return;
+  const query = document.getElementById('q').value.trim();
+  if(!query) return;
+  busy = true;
+  document.getElementById('askBtn').disabled = true;
+  const panel = document.getElementById('answerPanel');
+  const ansEl = document.getElementById('answer');
+  const srcWrap = document.getElementById('sourcesWrap');
+  const srcEl = document.getElementById('sources');
+  panel.classList.remove('hidden');
+  srcWrap.classList.add('hidden'); srcEl.innerHTML='';
+  ansEl.innerHTML = '<span class="thinking">Searching your documents…</span>';
+
+  let answer = '';
+  try{
+    const resp = await fetch('/ask', {method:'POST', headers:{'Content-Type':'application/json'},
+                                      body: JSON.stringify({query, k:4})});
+    const reader = resp.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    let started = false;
+    while(true){
+      const {value, done} = await reader.read();
+      if(done) break;
+      buf += dec.decode(value, {stream:true});
+      let nl;
+      while((nl = buf.indexOf('\n')) >= 0){
+        const line = buf.slice(0, nl).trim(); buf = buf.slice(nl+1);
+        if(!line) continue;
+        const msg = JSON.parse(line);
+        if(msg.type === 'sources'){ renderSources(msg.sources); }
+        else if(msg.type === 'token'){
+          if(!started){ ansEl.textContent=''; started=true; }
+          answer += msg.text;
+          ansEl.innerHTML = highlightCites(answer);
+        }
+        else if(msg.type === 'error'){ ansEl.innerHTML = '<span style="color:var(--bad)">✕ '+msg.error+'</span>'; }
+      }
+    }
+    if(!started) ansEl.innerHTML = '<span class="thinking">No answer produced.</span>';
+  }catch(e){ ansEl.innerHTML = '<span style="color:var(--bad)">✕ '+e+'</span>'; }
+  busy = false; document.getElementById('askBtn').disabled = false;
+}
+
+function renderSources(sources){
+  const srcWrap = document.getElementById('sourcesWrap');
+  const srcEl = document.getElementById('sources');
+  srcEl.innerHTML = sources.map(s=>`
+    <div class="src">
+      <div class="top">
+        <span class="file">📄 ${esc(s.file)}</span>
+        <span class="score">${(s.score*100).toFixed(0)}% match</span>
+      </div>
+      <div class="snippet">${esc(s.text.slice(0,200))}…</div>
+    </div>`).join('');
+  srcWrap.classList.remove('hidden');
+}
+
+function esc(s){ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function highlightCites(t){ return esc(t).replace(/\[([^\]]+)\]/g,'<span class="cite">[$1]</span>'); }
+
+refreshStatus();
+setInterval(refreshStatus, 8000);
+</script>
+</body>
+</html>
