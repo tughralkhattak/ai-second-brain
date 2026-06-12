@@ -1,0 +1,15 @@
+Random product ideas to build later
+====================================
+
+1. A private AI assistant that runs fully offline on your own PC, so people
+   with confidential documents (lawyers, clinics) can use AI without sending
+   data to the cloud. This is the strongest idea — privacy is the selling point.
+
+2. An invoice generator that calculates totals and exports a PDF.
+
+3. A tool that turns messy spreadsheets into clean formatted reports.
+
+4. A "life in weeks" visualiser — your whole life as a grid of little squares.
+
+The privacy-first AI assistant is the one customers keep asking about. Most
+small businesses are nervous about ChatGPT leaking their internal information.
